@@ -1,0 +1,12 @@
+{
+  "name": "agy-opencode-swarm",
+  "displayName": "AGY OpenCode Swarm",
+  "version": "0.1.0",
+  "description": "Delegate code generation in Antigravity /swarm and subagents to OpenCode CLI so Antigravity spends tokens only on architecture, diff review, and tests.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Use /swarm with OpenCode workers to implement this feature in parallel",
+    "Delegate writing this module to OpenCode, then review the git diff and run tests",
+    "List available OpenCode models and pick the best one for coding tasks"
+  ]
+}
