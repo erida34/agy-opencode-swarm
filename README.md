@@ -86,8 +86,15 @@ Run `/swarm` in Antigravity and tell the coordinator:
 | `--model` | OpenCode default | Override model as `provider/model` (see `opencode models`) |
 | `--session` | — | Continue a previous OpenCode session (`session_id`) |
 | `--max-diff` | `12000` | Max characters of `git diff` returned to the caller |
-| `--timeout` | `300` | Timeout in seconds |
+| `--timeout` | `600` | Timeout in seconds |
+| `--set-models` | — | Save comma-separated allowed models to `~/.gemini/opencode-swarm-models.json` |
+| `--default-model` | — | Default model ID saved with `--set-models` |
+| `--show-config` | `false` | Print current `~/.gemini/opencode-swarm-models.json` |
 | `--dry-run` | `false` | Print the resolved `opencode` command without executing |
+
+### Model Configuration (Interactive or CLI)
+
+On first setup (or when you ask Antigravity *"Configure which OpenCode models opencode-swarm should use"*), the agent checks `opencode models`, asks which models you want to enable, and saves them to `~/.gemini/opencode-swarm-models.json`. Workers will only route between your chosen models.
 
 ---
 

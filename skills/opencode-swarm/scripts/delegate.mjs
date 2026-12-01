@@ -1,20 +1,41 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 
+export const DEFAULT_CONFIG_PATH = resolve(homedir(), '.gemini', 'opencode-swarm-models.json');
+
+/** Load user-configured model roster if present. */
+export function loadModelConfig(configPath = process.env.OPENCODE_SWARM_CONFIG || DEFAULT_CONFIG_PATH) {
+  try {
+    if (!existsSync(configPath)) return null;
+    return JSON.parse(readFileSync(configPath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** Save user-configured model roster to JSON. */
+export function saveModelConfig(config, configPath = process.env.OPENCODE_SWARM_CONFIG || DEFAULT_CONFIG_PATH) {
+  mkdirSync(dirname(configPath), { recursive: true });
+  writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+}
+
 /** Parse CLI flags for the OpenCode delegate wrapper. */
 export function parseArgs(argv) {
-  const opts = { cwd: process.cwd(), maxDiff: 12000, timeout: 300, dryRun: false, promptParts: [] };
+  const opts = { cwd: process.cwd(), maxDiff: 12000, timeout: 600, dryRun: false, promptParts: [] };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--cwd' && argv[i + 1]) opts.cwd = resolve(argv[++i]);
     else if (arg === '--model' && argv[i + 1]) opts.model = argv[++i];
     else if (arg === '--session' && argv[i + 1]) opts.session = argv[++i];
     else if (arg === '--max-diff' && argv[i + 1]) opts.maxDiff = Number(argv[++i]) || 12000;
-    else if (arg === '--timeout' && argv[i + 1]) opts.timeout = Number(argv[++i]) || 300;
+    else if (arg === '--timeout' && argv[i + 1]) opts.timeout = Number(argv[++i]) || 600;
     else if (arg === '--prompt' && argv[i + 1]) opts.promptParts.push(argv[++i]);
+    else if (arg === '--set-models' && argv[i + 1]) opts.setModels = argv[++i];
+    else if (arg === '--default-model' && argv[i + 1]) opts.defaultModel = argv[++i];
+    else if (arg === '--show-config') opts.showConfig = true;
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--help' || arg === '-h') opts.help = true;
     else opts.promptParts.push(arg);
@@ -30,6 +51,15 @@ export function buildOpenCodeArgs(opts) {
   if (opts.session) args.push('--session', opts.session);
   args.push(opts.prompt);
   return args;
+}
+
+/** Resolve direct opencode.exe on Windows to bypass cmd.exe quoting issues. */
+export function resolveOpenCodeBinary() {
+  if (process.platform === 'win32' && process.env.APPDATA) {
+    const nativeExe = resolve(process.env.APPDATA, 'npm', 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe');
+    if (existsSync(nativeExe)) return { bin: nativeExe, shell: false };
+  }
+  return { bin: 'opencode', shell: process.platform === 'win32' };
 }
 
 /** Extract session ID and text summary from OpenCode JSONL or plain-text stdout. */
@@ -74,8 +104,20 @@ export function writeDebugLog(entry, logPath = process.env.OPENCODE_SWARM_LOG ||
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.showConfig) {
+    console.log(JSON.stringify(loadModelConfig() || { configured: false, path: DEFAULT_CONFIG_PATH }, null, 2));
+    return;
+  }
+  if (opts.setModels) {
+    const models = opts.setModels.split(',').map((s) => s.trim()).filter(Boolean).map((id) => ({ id }));
+    const cfg = { defaultModel: opts.defaultModel || models[0]?.id || null, models };
+    saveModelConfig(cfg);
+    console.log(JSON.stringify({ saved: DEFAULT_CONFIG_PATH, ...cfg }, null, 2));
+    return;
+  }
   if (opts.help || !opts.prompt) {
     console.log('Usage: node delegate.mjs [--cwd DIR] [--model PROVIDER/MODEL] [--session ID] [--max-diff N] [--timeout SEC] --prompt "task"');
+    console.log('       node delegate.mjs --set-models "m1,m2" [--default-model m1] | --show-config');
     process.exit(opts.help ? 0 : 1);
   }
   if (!existsSync(opts.cwd)) {
@@ -83,18 +125,22 @@ function main() {
     process.exit(1);
   }
 
+  const config = loadModelConfig();
+  if (!opts.model && config?.defaultModel) opts.model = config.defaultModel;
+
   const ocArgs = buildOpenCodeArgs(opts);
+  const { bin, shell } = resolveOpenCodeBinary();
   if (opts.dryRun) {
-    console.log(JSON.stringify({ cwd: opts.cwd, command: 'opencode', args: ocArgs }, null, 2));
+    console.log(JSON.stringify({ cwd: opts.cwd, command: bin, shell, args: ocArgs }, null, 2));
     return;
   }
 
   const startedAt = Date.now();
-  const res = spawnSync('opencode', ocArgs, {
+  const res = spawnSync(bin, ocArgs, {
     cwd: opts.cwd,
     encoding: 'utf8',
     timeout: opts.timeout * 1000,
-    shell: process.platform === 'win32',
+    shell,
     windowsHide: true,
     maxBuffer: 10 * 1024 * 1024,
   });

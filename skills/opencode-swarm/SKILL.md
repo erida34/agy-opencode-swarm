@@ -12,6 +12,23 @@ Use this skill to offload code generation to **OpenCode** while keeping **Antigr
 - `opencode` CLI installed and authenticated (`opencode models` to list available `provider/model` IDs).
 - `node` and `git` available on `PATH`.
 
+## First-Time Model Setup (Onboarding)
+
+Before running OpenCode for the first time (or when the user asks to configure/install `opencode-swarm` models):
+
+1. Check if a user model roster already exists:
+   ```bash
+   node "<skill-dir>/scripts/delegate.mjs" --show-config
+   ```
+2. If `"configured": false` (or the user wants to change models):
+   - Run `opencode models` to list the models available in the user's OpenCode installation.
+   - **Ask the user** (via `ask_question` with multi-select or direct reply) which models they want workers to use and which one should be the default.
+   - Save their choices:
+     ```bash
+     node "<skill-dir>/scripts/delegate.mjs" --set-models "model1,model2,..." --default-model "model1"
+     ```
+   This saves `~/.gemini/opencode-swarm-models.json`, which `delegate.mjs` uses automatically.
+
 ## For `/swarm` Coordinators
 
 When spawning coding workers in `/swarm`:
@@ -38,15 +55,16 @@ Optional flags:
 
 ### Model Routing (Auto-Selection)
 
-Unless the coordinator pins a specific model, pick the best fit from these 5 models and pass `--model <id>`:
+1. Run `node "<skill-dir>/scripts/delegate.mjs" --show-config` (or read `~/.gemini/opencode-swarm-models.json`).
+2. If the user configured a model roster, **pick `--model` ONLY from that list** based on task complexity (or omit `--model` to use `defaultModel`).
+3. If no config exists and you are in a non-interactive `/swarm` worker, use these defaults (if available in `opencode models`):
+   - `opencode-go/claude-haiku-5-5` — reliable default, Flutter/UI, strict spec adherence
+   - `opencode-go/gpt-6-luna` — complex architecture, networking/sync, tricky rules
+   - `opencode-go/deepseek-v4-pro` — heavy logic, algorithms, state reducers
+   - `opencode-go/mimo-v2.6-pro` — standard feature modules & screens
+   - `opencode-go/deepseek-v4.1-flash` — unit tests, boilerplate, simple fixes
 
-| Model ID | Best For |
-| :--- | :--- |
-| `opencode-go/gpt-6-luna` | Complex architecture, networking/sync, tricky game rules, hard debugging |
-| `opencode-go/deepseek-v4-pro` | Heavy logic, algorithms, state reducers, multi-file refactors |
-| `opencode-go/claude-haiku-5-5` | Clean Flutter/UI widgets, strict spec adherence, targeted edits |
-| `opencode-go/mimo-v2.6-pro` | Standard feature modules, game screens, medium-complexity tasks |
-| `opencode-go/deepseek-v4.1-flash` | Fast iteration, unit tests, boilerplate, simple mini-games, small fixes |
+> **Scope tip:** Keep each `delegate.mjs` call scoped to 1–4 files so OpenCode finishes reliably without hitting timeouts.
 
 ### Token-Saving Workflow
 
