@@ -31,10 +31,22 @@ node "<skill-dir>/scripts/delegate.mjs" \
 ```
 
 Optional flags:
-- `--model <provider/model>` — override OpenCode's default model (check `opencode models`).
+- `--model <provider/model>` — choose the model based on task complexity (see Model Routing below, or check `opencode models`).
 - `--session <id>` — continue a previous OpenCode session for follow-up fixes.
 - `--max-diff <chars>` — cap returned `git diff` length (default `12000`).
 - `--timeout <sec>` — execution timeout in seconds (default `300`).
+
+### Model Routing (Auto-Selection)
+
+Unless the coordinator pins a specific model, pick the best fit from these 5 models and pass `--model <id>`:
+
+| Model ID | Best For |
+| :--- | :--- |
+| `opencode-go/gpt-6-luna` | Complex architecture, networking/sync, tricky game rules, hard debugging |
+| `opencode-go/deepseek-v4-pro` | Heavy logic, algorithms, state reducers, multi-file refactors |
+| `opencode-go/claude-haiku-5-5` | Clean Flutter/UI widgets, strict spec adherence, targeted edits |
+| `opencode-go/mimo-v2.6-pro` | Standard feature modules, game screens, medium-complexity tasks |
+| `opencode-go/deepseek-v4.1-flash` | Fast iteration, unit tests, boilerplate, simple mini-games, small fixes |
 
 ### Token-Saving Workflow
 
