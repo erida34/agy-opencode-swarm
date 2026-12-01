@@ -2,6 +2,9 @@
   "name": "agy-opencode-swarm",
   "displayName": "AGY OpenCode Swarm",
   "version": "0.1.0",
+  "author": "erida34",
+  "homepage": "https://github.com/erida34/agy-opencode-swarm",
+  "repository": "https://github.com/erida34/agy-opencode-swarm",
   "description": "Delegate code generation in Antigravity /swarm and subagents to OpenCode CLI so Antigravity spends tokens only on architecture, diff review, and tests.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

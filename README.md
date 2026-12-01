@@ -1,31 +1,48 @@
-# agy-opencode-swarm
+<div align="center">
+  <img src="assets/logo.svg" alt="agy-opencode-swarm logo" width="96" height="96" />
+  <h1>agy-opencode-swarm</h1>
+  <p><strong>Let Antigravity orchestrate &amp; review. Let OpenCode write the code.</strong></p>
 
-**Let Antigravity orchestrate & review. Let OpenCode write the code.**
+  <p>
+    <a href="https://github.com/erida34/agy-opencode-swarm/actions/workflows/ci.yml"><img src="https://github.com/erida34/agy-opencode-swarm/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <img src="https://img.shields.io/badge/dependencies-zero-34D399" alt="Zero Dependencies" />
+    <img src="https://img.shields.io/badge/node-18%2B-38BDF8" alt="Node 18+" />
+    <img src="https://img.shields.io/badge/ToS-100%25%20Compliant-A78BFA" alt="ToS Compliant" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+  </p>
+</div>
 
 `agy-opencode-swarm` is a zero-dependency **Antigravity plugin** that lets `/swarm` workers and subagents delegate code generation to the official [OpenCode CLI](https://opencode.ai) (`opencode run`).
 
-> **100% ToS-compliant:** This plugin calls the official OpenCode CLI with your own OpenCode provider/model configuration. It does **not** extract, proxy, or share Antigravity OAuth credentials.
-
-Instead of burning your Antigravity model's output tokens on boilerplate and multi-file edits, each worker:
-1. Writes a crisp, scoped spec for **OpenCode** (using whatever model/provider you configured in OpenCode — e.g. local Ollama, DeepSeek, Qwen, or another API key).
-2. Receives back only a **compact summary + `session_id` + bounded `git diff`**.
-3. Spends Antigravity tokens solely on **diff review, running tests, and targeted fixes**.
+> **100% ToS-SAFE — DOES NOT VIOLATE TERMS OF SERVICE:** This plugin invokes the official OpenCode CLI using your own OpenCode provider/model configuration (Ollama, DeepSeek, Qwen, OpenAI, etc.). It does **not** extract, proxy, or share Antigravity OAuth credentials.
 
 ---
 
-## How It Works
+## Why?
 
-```text
-Antigravity /swarm Coordinator
-  ├── Worker 1 (workspace: "share") ──▶ delegate.mjs ──▶ opencode run --auto --standalone
-  │                                          └── returns: summary + session_id + git diff
-  │                                          └── Worker reviews diff & runs tests
-  └── Worker 2 (workspace: "share") ──▶ delegate.mjs ──▶ opencode run --auto --standalone
+When running `/swarm` or multi-file tasks, frontier models spend most of their output tokens generating boilerplate. `agy-opencode-swarm` splits **Architect** and **Coder** across tools:
+
+1. **Antigravity** plans the task and writes a crisp, scoped spec.
+2. **OpenCode** generates the code in an isolated workspace.
+3. **Antigravity** receives only a compact summary, `session_id`, and a bounded `git diff` — spending tokens solely on **diff review, running tests, and targeted fixes**.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Coord["Antigravity /swarm Coordinator"] -->|share workspace| W1["Worker 1"]
+  Coord -->|share workspace| W2["Worker 2"]
+  W1 -->|delegate.mjs| OC1["opencode run --auto --standalone"]
+  W2 -->|delegate.mjs| OC2["opencode run --auto --standalone"]
+  OC1 -->|"summary + session_id + git diff"| W1
+  OC2 -->|"summary + session_id + git diff"| W2
 ```
 
 - **Zero npm/pip dependencies**: uses Node.js built-ins (`node:child_process`, `node:fs`, `node:path`).
 - **Parallel-safe**: designed for Antigravity `/swarm` with `workspace: "share"` + `opencode run --standalone --archived`.
-- **Context-friendly**: caps `git diff` output (`--max-diff`, default 12 KB) so workers don't blow up their context window re-reading files.
+- **Context-friendly**: caps `git diff` output (`--max-diff`, default `12000` chars) so workers don't blow up their context window re-reading whole files.
 - **Session continuity**: extracts `session_id` so workers can iterate on OpenCode's work with `--session <id>` if tests fail.
 
 ---
@@ -34,20 +51,20 @@ Antigravity /swarm Coordinator
 
 ### Prerequisites
 - [Antigravity](https://antigravity.google)
-- [OpenCode CLI](https://opencode.ai) (`opencode` on `PATH`, authenticated via `opencode auth`)
+- [OpenCode CLI](https://opencode.ai) (`opencode` on `PATH`, configured via `opencode auth`)
 - Node.js 18+ and `git`
 
 ### macOS / Linux
 ```bash
-git clone https://github.com/<your-username>/agy-opencode-swarm.git ~/.gemini/config/plugins/agy-opencode-swarm
+git clone https://github.com/erida34/agy-opencode-swarm.git ~/.gemini/config/plugins/agy-opencode-swarm
 ```
 
 ### Windows (PowerShell)
 ```powershell
-git clone https://github.com/<your-username>/agy-opencode-swarm.git "$env:USERPROFILE\.gemini\config\plugins\agy-opencode-swarm"
+git clone https://github.com/erida34/agy-opencode-swarm.git "$env:USERPROFILE\.gemini\config\plugins\agy-opencode-swarm"
 ```
 
-The plugin loads automatically — no restart required. Manage or toggle it anytime on the Antigravity **Customizations** page.
+The plugin loads automatically — no restart required. You can toggle it anytime on the Antigravity **Customizations** page.
 
 ---
 
@@ -60,18 +77,24 @@ Run `/swarm` in Antigravity and tell the coordinator:
 ### With a single agent / subagent
 > Delegate implementing `src/auth.ts` to OpenCode (`--model provider/model`), then review the diff and run the test suite.
 
-### Direct CLI test
-```bash
-node skills/opencode-swarm/scripts/delegate.test.mjs
-node skills/opencode-swarm/scripts/delegate.mjs --dry-run --prompt "Add healthcheck endpoint"
-```
+### Wrapper CLI Options (`delegate.mjs`)
+
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `--prompt` | *(required)* | Scoped coding task, constraints, and acceptance criteria |
+| `--cwd` | current dir | Working directory (e.g. worker's `share` workspace) |
+| `--model` | OpenCode default | Override model as `provider/model` (see `opencode models`) |
+| `--session` | — | Continue a previous OpenCode session (`session_id`) |
+| `--max-diff` | `12000` | Max characters of `git diff` returned to the caller |
+| `--timeout` | `300` | Timeout in seconds |
+| `--dry-run` | `false` | Print the resolved `opencode` command without executing |
 
 ---
 
-## What's Inside
+## Project Structure
 
 ```text
-opencode-swarm/
+agy-opencode-swarm/
 ├── plugin.json                             # Antigravity plugin manifest
 ├── rules/AGENTS.md                         # Delegation & diff-review rules for workers
 ├── skills/opencode-swarm/
@@ -79,9 +102,11 @@ opencode-swarm/
 │   └── scripts/
 │       ├── delegate.mjs                    # Zero-dependency OpenCode runner + diff summarizer
 │       └── delegate.test.mjs               # Unit self-check
-└── assets/logo.svg                         # Plugin icon
+├── assets/logo.svg                         # Plugin icon
+├── .github/workflows/ci.yml                # GitHub Actions self-check
+└── LICENSE                                 # MIT License
 ```
 
 ## License
 
-MIT
+[MIT](LICENSE)
