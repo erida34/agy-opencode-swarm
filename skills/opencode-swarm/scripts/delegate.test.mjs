@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { buildOpenCodeArgs, parseArgs, parseOpenCodeOutput, truncateDiff } from './delegate.mjs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildOpenCodeArgs, parseArgs, parseOpenCodeOutput, truncateDiff, writeDebugLog } from './delegate.mjs';
 
 const opts = parseArgs(['--cwd', '.', '--model', 'openai/gpt-5', '--session', 'ses_123', '--prompt', 'Add unit tests']);
 assert.equal(opts.model, 'openai/gpt-5');
@@ -18,5 +21,11 @@ assert.equal(parsed.summary, 'Done\nplain line');
 
 assert.equal(truncateDiff('abc', 10), 'abc');
 assert.match(truncateDiff('x'.repeat(50), 10), /truncated at 10 chars/);
+
+const tmpLog = join(tmpdir(), `opencode-swarm-test-${Date.now()}.jsonl`);
+writeDebugLog({ ok: true, model: 'test' }, tmpLog);
+assert.equal(existsSync(tmpLog), true);
+assert.equal(JSON.parse(readFileSync(tmpLog, 'utf8').trim()).ok, true);
+rmSync(tmpLog, { force: true });
 
 console.log('delegate.test.mjs: all assertions passed');

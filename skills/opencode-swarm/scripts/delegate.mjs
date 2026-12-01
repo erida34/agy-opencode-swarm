@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, resolve } from 'node:path';
 
 /** Parse CLI flags for the OpenCode delegate wrapper. */
 export function parseArgs(argv) {
@@ -61,6 +62,16 @@ function runGit(cwd, args) {
   return res.status === 0 ? res.stdout.trim() : '';
 }
 
+/** Append one JSONL debug trace entry so runs can be inspected post-mortem. */
+export function writeDebugLog(entry, logPath = process.env.OPENCODE_SWARM_LOG || resolve(homedir(), '.gemini', 'opencode-swarm-debug.jsonl')) {
+  try {
+    mkdirSync(dirname(logPath), { recursive: true });
+    appendFileSync(logPath, `${JSON.stringify(entry)}\n`, 'utf8');
+  } catch {
+    // Never fail the coding run if debug logging cannot write.
+  }
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help || !opts.prompt) {
@@ -78,6 +89,7 @@ function main() {
     return;
   }
 
+  const startedAt = Date.now();
   const res = spawnSync('opencode', ocArgs, {
     cwd: opts.cwd,
     encoding: 'utf8',
@@ -86,8 +98,19 @@ function main() {
     windowsHide: true,
     maxBuffer: 10 * 1024 * 1024,
   });
+  const durationMs = Date.now() - startedAt;
 
   if (res.error) {
+    writeDebugLog({
+      ts: new Date().toISOString(),
+      cwd: opts.cwd,
+      model: opts.model || 'default',
+      sessionId: opts.session || null,
+      durationMs,
+      exitCode: 1,
+      error: res.error.message,
+      promptPreview: opts.prompt.slice(0, 200),
+    });
     console.error(`Failed to launch opencode: ${res.error.message}`);
     process.exit(1);
   }
@@ -95,7 +118,22 @@ function main() {
   const parsed = parseOpenCodeOutput(res.stdout || '');
   const status = runGit(opts.cwd, ['status', '--short']);
   const stat = runGit(opts.cwd, ['diff', '--stat']);
-  const diff = truncateDiff(runGit(opts.cwd, ['diff']), opts.maxDiff);
+  const rawDiff = runGit(opts.cwd, ['diff']);
+  const diff = truncateDiff(rawDiff, opts.maxDiff);
+
+  writeDebugLog({
+    ts: new Date().toISOString(),
+    cwd: opts.cwd,
+    model: opts.model || 'default',
+    sessionId: parsed.sessionId || opts.session || null,
+    durationMs,
+    exitCode: res.status ?? 1,
+    promptPreview: opts.prompt.slice(0, 200),
+    summaryPreview: parsed.summary.slice(0, 400),
+    diffChars: rawDiff.length,
+    gitStatus: status,
+    stderrPreview: (res.stderr || '').trim().slice(-300),
+  });
 
   console.log('=== OPENCODE RESULT ===');
   console.log(`exit_code: ${res.status ?? 1}`);
